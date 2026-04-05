@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import plugin from "tailwindcss/plugin";
 
 const config: Config = {
   content: [
@@ -50,8 +51,24 @@ const config: Config = {
         "fade-up-delay-2": "fade-up 0.65s ease-out 0.24s forwards",
         "pulse-soft": "pulse-soft 2s ease-in-out infinite",
       },
+      backgroundImage: {
+        "gradient-primary":
+          "linear-gradient(to right, #5b21b6, #7c3aed, #a855f7)",
+      },
     },
   },
-  plugins: [],
+  plugins: [
+    plugin(({ addComponents }) => {
+      addComponents({
+        ".glass-panel": {
+          backgroundColor: "rgba(255, 255, 255, 0.92)",
+          backdropFilter: "blur(8px)",
+          boxShadow:
+            "0 8px 32px rgba(91, 33, 182, 0.08), 0 2px 8px rgba(0, 0, 0, 0.04)",
+          border: "1px solid rgba(196, 181, 253, 0.35)",
+        },
+      });
+    }),
+  ],
 };
 export default config;

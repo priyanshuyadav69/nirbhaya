@@ -309,7 +309,7 @@ function InfraCard({
     >
       <div
         className={`inline-flex h-12 w-12 items-center justify-center rounded-xl ${
-          danger ? "bg-red-100 ring-1 ring-red-200" : "gradient-primary ring-1 ring-purple-300/30"
+          danger ? "bg-red-100 ring-1 ring-red-200" : "bg-gradient-primary ring-1 ring-purple-300/30"
         }`}
       >
         {icon}

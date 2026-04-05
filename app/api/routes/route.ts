@@ -75,12 +75,16 @@ export async function POST(request: Request) {
   const distance_m = lineDistanceM(coords);
 
   const directGeom = directLineString(source, destination);
+  const directCoords = directGeom.coordinates as LngLat[];
+  const direct_distance_m = lineDistanceM(directCoords);
 
   return NextResponse.json({
     feature: lineStringFeature(sim.geometry, { mode: "simulated_safe" }),
     directFeature: lineStringFeature(directGeom, { mode: "direct" }),
     distance_m: Math.round(distance_m),
     duration_s: Math.round(distance_m / 1.3),
+    direct_distance_m: Math.round(direct_distance_m),
+    direct_duration_s: Math.round(direct_distance_m / 1.4),
     explanation: sim.explanation,
   });
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { IncidentType, TimeSlot } from "@/types";
 
 const INCIDENTS: { value: IncidentType; label: string }[] = [
@@ -12,31 +12,71 @@ const INCIDENTS: { value: IncidentType; label: string }[] = [
   { value: "isolated_area", label: "Isolated area" },
 ];
 
+function roundCoord(n: number) {
+  return Math.round(n * 1e6) / 1e6;
+}
+
 export function ReportForm({
-  defaultLat = 28.6219,
-  defaultLng = 77.213,
+  latitude,
+  longitude,
+  onCoordinatesChange,
 }: {
-  defaultLat?: number;
-  defaultLng?: number;
+  latitude: number;
+  longitude: number;
+  onCoordinatesChange: (lat: number, lng: number) => void;
 }) {
   const [incident, setIncident] = useState<IncidentType>("harassment");
   const [severity, setSeverity] = useState(3);
   const [timeSlot, setTimeSlot] = useState<TimeSlot>("evening");
   const [notes, setNotes] = useState("");
+  const [latInput, setLatInput] = useState(() => String(roundCoord(latitude)));
+  const [lngInput, setLngInput] = useState(() => String(roundCoord(longitude)));
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [message, setMessage] = useState("");
+  const typingRef = useRef(false);
+
+  useEffect(() => {
+    if (typingRef.current) return;
+    setLatInput(String(roundCoord(latitude)));
+    setLngInput(String(roundCoord(longitude)));
+  }, [latitude, longitude]);
+
+  function applyCoordinatesFromInputs() {
+    const lat = parseFloat(latInput);
+    const lng = parseFloat(lngInput);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return { ok: false as const, error: "Enter valid numbers for latitude and longitude." };
+    }
+    if (lat < -90 || lat > 90) {
+      return { ok: false as const, error: "Latitude must be between -90 and 90." };
+    }
+    if (lng < -180 || lng > 180) {
+      return { ok: false as const, error: "Longitude must be between -180 and 180." };
+    }
+    onCoordinatesChange(roundCoord(lat), roundCoord(lng));
+    return { ok: true as const };
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const coords = applyCoordinatesFromInputs();
+    if (!coords.ok) {
+      setStatus("error");
+      setMessage(coords.error);
+      return;
+    }
+
     setStatus("loading");
     setMessage("");
     try {
+      const lat = parseFloat(latInput);
+      const lng = parseFloat(lngInput);
       const res = await fetch("/api/report", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          latitude: defaultLat,
-          longitude: defaultLng,
+          latitude: lat,
+          longitude: lng,
           incident_type: incident,
           severity,
           time_slot: timeSlot,
@@ -50,7 +90,9 @@ export function ReportForm({
         return;
       }
       setStatus("success");
-      setMessage("Thank you — your anonymous report helps others stay informed.");
+      setMessage(
+        "Thank you — your anonymous report is on the map. Open the Safety Map to see it with the matching time filter (morning / evening / night)."
+      );
       setNotes("");
     } catch {
       setStatus("error");
@@ -63,7 +105,80 @@ export function ReportForm({
       onSubmit={handleSubmit}
       className="relative rounded-2xl border border-gray-100 bg-white p-5 shadow-xl sm:p-7"
     >
-      <label className="block text-xs font-semibold uppercase tracking-wide text-gray-500">
+      <div className="rounded-2xl border border-purple-100 bg-purple-50/60 p-4">
+        <p className="text-xs font-semibold uppercase tracking-wide text-purple-800">
+          Incident location (required)
+        </p>
+        <p className="mt-1 text-xs text-purple-900/80">
+          Use the map to tap the spot, or type coordinates (decimal degrees).
+        </p>
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <label className="block text-[11px] font-medium text-gray-600">
+            Latitude
+            <input
+              type="text"
+              inputMode="decimal"
+              value={latInput}
+              onFocus={() => {
+                typingRef.current = true;
+              }}
+              onBlur={() => {
+                typingRef.current = false;
+                const lat = parseFloat(latInput);
+                const lng = parseFloat(lngInput);
+                if (
+                  Number.isFinite(lat) &&
+                  Number.isFinite(lng) &&
+                  lat >= -90 &&
+                  lat <= 90 &&
+                  lng >= -180 &&
+                  lng <= 180
+                ) {
+                  onCoordinatesChange(roundCoord(lat), roundCoord(lng));
+                }
+              }}
+              onChange={(e) => {
+                typingRef.current = true;
+                setLatInput(e.target.value);
+              }}
+              className="mt-1 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:border-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+            />
+          </label>
+          <label className="block text-[11px] font-medium text-gray-600">
+            Longitude
+            <input
+              type="text"
+              inputMode="decimal"
+              value={lngInput}
+              onFocus={() => {
+                typingRef.current = true;
+              }}
+              onBlur={() => {
+                typingRef.current = false;
+                const lat = parseFloat(latInput);
+                const lng = parseFloat(lngInput);
+                if (
+                  Number.isFinite(lat) &&
+                  Number.isFinite(lng) &&
+                  lat >= -90 &&
+                  lat <= 90 &&
+                  lng >= -180 &&
+                  lng <= 180
+                ) {
+                  onCoordinatesChange(roundCoord(lat), roundCoord(lng));
+                }
+              }}
+              onChange={(e) => {
+                typingRef.current = true;
+                setLngInput(e.target.value);
+              }}
+              className="mt-1 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:border-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+            />
+          </label>
+        </div>
+      </div>
+
+      <label className="mt-6 block text-xs font-semibold uppercase tracking-wide text-gray-500">
         Incident type
         <select
           value={incident}
@@ -161,6 +276,17 @@ export function ReportForm({
           }`}
         >
           {message}
+          {status === "success" && (
+            <span className="mt-2 block">
+              <Link
+                href="/map"
+                className="font-semibold text-purple-700 underline-offset-2 hover:underline"
+              >
+                Open Safety Map
+              </Link>{" "}
+              (use the same time-of-day filter you selected: {timeSlot}).
+            </span>
+          )}
         </p>
       )}
 

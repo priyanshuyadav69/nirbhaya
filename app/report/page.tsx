@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { SiteShell } from "@/components/SiteShell";
-import { ReportMapColumn } from "@/components/ReportMapColumn";
-import { ReportForm } from "@/components/ReportForm";
+import { ReportScreen } from "@/components/ReportScreen";
 
 export default function ReportPage() {
   return (
@@ -18,15 +17,7 @@ export default function ReportPage() {
           </p>
         </header>
 
-        <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
-          <div className="animate-fade-up-delay">
-            <ReportMapColumn />
-          </div>
-
-          <div className="animate-fade-up-delay-2">
-            <ReportForm />
-          </div>
-        </div>
+        <ReportScreen />
 
         <p className="mt-10 text-center text-sm text-gray-500 lg:hidden">
           Need immediate help?{" "}

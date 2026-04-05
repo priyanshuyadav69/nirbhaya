@@ -22,7 +22,7 @@ export function FloatingButton({
   const styles =
     variant === "sos"
       ? "bg-red-600 text-white focus-visible:ring-red-500 shadow-red-500/30 hover:bg-red-700"
-      : "gradient-primary text-white focus-visible:ring-purple-500 hover:opacity-95";
+      : "bg-gradient-primary text-white focus-visible:ring-purple-500 hover:opacity-95";
 
   const cls = `${base} ${styles} ${className}`.trim();
 

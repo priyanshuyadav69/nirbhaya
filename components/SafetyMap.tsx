@@ -9,10 +9,10 @@ import {
   useMapEvents,
 } from "react-leaflet";
 import L from "leaflet";
-import "leaflet.heat";
 import type { Feature, LineString } from "geojson";
 import type { HeatmapCluster, IncidentType, SafetyReport } from "@/types";
 import { LeafletMapView } from "@/components/LeafletMapView";
+import { ensureLeafletIcons } from "@/lib/leaflet-icons";
 
 const INCIDENT_LABEL: Record<IncidentType, string> = {
   harassment: "Harassment",
@@ -22,19 +22,8 @@ const INCIDENT_LABEL: Record<IncidentType, string> = {
   isolated_area: "Isolated area",
 };
 
-function fixLeafletDefaultIcons() {
-  const proto = L.Icon.Default.prototype as unknown as { _getIconUrl?: string };
-  delete proto._getIconUrl;
-  L.Icon.Default.mergeOptions({
-    iconRetinaUrl:
-      "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
-    iconUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
-    shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
-  });
-}
-
 if (typeof window !== "undefined") {
-  fixLeafletDefaultIcons();
+  ensureLeafletIcons();
 }
 
 function geoJsonLineToLatLngs(line: LineString): [number, number][] {
@@ -55,37 +44,68 @@ function ReportHeatLayer({ reports }: { reports: SafetyReport[] }) {
   const map = useMap();
 
   const points = useMemo(() => {
-    return reports.map((r) => {
-      const intensity = 0.12 + (r.severity / 5) * 0.85;
-      return [r.latitude, r.longitude, intensity] as [number, number, number];
-    });
+    return reports
+      .filter(
+        (r) =>
+          Number.isFinite(r.latitude) &&
+          Number.isFinite(r.longitude) &&
+          Math.abs(r.latitude) <= 90 &&
+          Math.abs(r.longitude) <= 180
+      )
+      .map((r) => {
+        const intensity = 0.12 + (r.severity / 5) * 0.85;
+        return [r.latitude, r.longitude, intensity] as [number, number, number];
+      });
   }, [reports]);
 
   useEffect(() => {
     if (points.length === 0) return;
-    const heatLayerFn = (
-      L as typeof L & {
-        heatLayer: (
-          latlngs: [number, number, number][],
-          options?: Record<string, unknown>
-        ) => L.Layer;
-      }
-    ).heatLayer;
-    const layer = heatLayerFn(points, {
-      radius: 38,
-      blur: 22,
-      maxZoom: 17,
-      max: 0.95,
-      gradient: {
-        0: "rgba(34,197,94,0.35)",
-        0.4: "rgba(234,179,8,0.55)",
-        0.65: "rgba(239,68,68,0.65)",
-        1: "rgba(239,68,68,0.85)",
-      },
-    });
-    layer.addTo(map);
+    let cancelled = false;
+    let layer: L.Layer | null = null;
+
+    void import("leaflet.heat")
+      .then(() => {
+        if (cancelled) return;
+        const heatLayerFn = (
+          L as typeof L & {
+            heatLayer?: (
+              latlngs: [number, number, number][],
+              options?: Record<string, unknown>
+            ) => L.Layer;
+          }
+        ).heatLayer;
+        if (typeof heatLayerFn !== "function") return;
+        try {
+          layer = heatLayerFn(points, {
+            radius: 38,
+            blur: 22,
+            maxZoom: 17,
+            max: 0.95,
+            gradient: {
+              0: "rgba(34,197,94,0.35)",
+              0.4: "rgba(234,179,8,0.55)",
+              0.65: "rgba(239,68,68,0.65)",
+              1: "rgba(239,68,68,0.85)",
+            },
+          });
+          layer.addTo(map);
+        } catch {
+          /* heatmap optional */
+        }
+      })
+      .catch(() => {
+        /* ignore failed heat plugin load */
+      });
+
     return () => {
-      map.removeLayer(layer);
+      cancelled = true;
+      if (layer) {
+        try {
+          map.removeLayer(layer);
+        } catch {
+          /* ignore */
+        }
+      }
     };
   }, [map, points]);
 
@@ -144,28 +164,63 @@ function FitBounds({
 
   useEffect(() => {
     const latLngs: [number, number][] = [];
+    const pushValid = (lat: number, lng: number) => {
+      if (
+        Number.isFinite(lat) &&
+        Number.isFinite(lng) &&
+        Math.abs(lat) <= 90 &&
+        Math.abs(lng) <= 180
+      ) {
+        latLngs.push([lat, lng]);
+      }
+    };
     for (const r of reports) {
-      latLngs.push([r.latitude, r.longitude]);
+      pushValid(r.latitude, r.longitude);
     }
     for (const c of clusters) {
-      latLngs.push([c.lat, c.lng]);
+      pushValid(c.lat, c.lng);
     }
     const addLine = (f: Feature<LineString> | null) => {
       if (!f?.geometry?.coordinates?.length) return;
-      for (const [lng, lat] of f.geometry.coordinates) {
-        latLngs.push([lat, lng]);
+      for (const pair of f.geometry.coordinates) {
+        const lng = pair[0];
+        const lat = pair[1];
+        pushValid(lat, lng);
       }
     };
     addLine(routeFeature);
     addLine(directRouteFeature);
 
-    if (latLngs.length === 0) {
-      map.setView([initialCenter.lat, initialCenter.lng], 12, { animate: true });
-      return;
-    }
+    try {
+      if (latLngs.length === 0) {
+        if (
+          Number.isFinite(initialCenter.lat) &&
+          Number.isFinite(initialCenter.lng)
+        ) {
+          map.setView([initialCenter.lat, initialCenter.lng], 12, {
+            animate: true,
+          });
+        }
+        return;
+      }
 
-    const b = L.latLngBounds(latLngs);
-    map.fitBounds(b, { padding: [48, 48], maxZoom: 14, animate: true });
+      if (latLngs.length === 1) {
+        map.setView(latLngs[0], 14, { animate: true });
+        return;
+      }
+
+      const b = L.latLngBounds(latLngs);
+      map.fitBounds(b, { padding: [48, 48], maxZoom: 14, animate: true });
+    } catch {
+      if (
+        Number.isFinite(initialCenter.lat) &&
+        Number.isFinite(initialCenter.lng)
+      ) {
+        map.setView([initialCenter.lat, initialCenter.lng], 12, {
+          animate: false,
+        });
+      }
+    }
   }, [
     map,
     reports,
