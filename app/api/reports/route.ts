@@ -1,0 +1,21 @@
+import { NextResponse } from "next/server";
+import { getReports } from "@/lib/reports-service";
+import { filterReportsByTimeSlot } from "@/lib/mock-data";
+import type { TimeSlot } from "@/types";
+
+const SLOTS: (TimeSlot | "all")[] = ["all", "morning", "evening", "night"];
+
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const slot = searchParams.get("time_slot") ?? "all";
+  if (!SLOTS.includes(slot as TimeSlot | "all")) {
+    return NextResponse.json(
+      { error: "time_slot must be all, morning, evening, or night" },
+      { status: 400 }
+    );
+  }
+
+  const all = await getReports();
+  const reports = filterReportsByTimeSlot(all, slot as TimeSlot | "all");
+  return NextResponse.json({ reports });
+}
