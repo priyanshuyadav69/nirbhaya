@@ -11,18 +11,16 @@ import {
 } from "react-leaflet";
 import L from "leaflet";
 import type { Feature, LineString } from "geojson";
-import type { HeatmapCluster, IncidentType, SafetyReport } from "@/types";
+import type { HeatmapCluster, SafetyReport } from "@/types";
 import type { ResolvedPlace } from "@/types/places";
+import { ReportMapPopup } from "@/components/ReportMapPopup";
 import { LeafletMapView } from "@/components/LeafletMapView";
 import { ensureLeafletIcons } from "@/lib/leaflet-icons";
-
-const INCIDENT_LABEL: Record<IncidentType, string> = {
-  harassment: "Harassment",
-  stalking: "Stalking",
-  poor_lighting: "Poor lighting",
-  suspicious_activity: "Suspicious activity",
-  isolated_area: "Isolated area",
-};
+import {
+  markerFillForSeverity,
+  markerRadiusForSeverity,
+  markerStrokeForSeverity,
+} from "@/lib/report-markers";
 
 if (typeof window !== "undefined") {
   ensureLeafletIcons();
@@ -30,16 +28,6 @@ if (typeof window !== "undefined") {
 
 function geoJsonLineToLatLngs(line: LineString): [number, number][] {
   return line.coordinates.map(([lng, lat]) => [lat, lng]);
-}
-
-function markerColorForSeverity(severity: number): string {
-  if (severity <= 2) return "#22c55e";
-  if (severity <= 3) return "#eab308";
-  return "#ef4444";
-}
-
-function markerRadiusForSeverity(severity: number): number {
-  return 6 + severity * 2;
 }
 
 function ReportHeatLayer({ reports }: { reports: SafetyReport[] }) {
@@ -300,25 +288,14 @@ export function SafetyMap({
           center={[r.latitude, r.longitude]}
           radius={markerRadiusForSeverity(r.severity)}
           pathOptions={{
-            color: "#ffffff",
-            weight: 1,
-            fillColor: markerColorForSeverity(r.severity),
-            fillOpacity: 0.85,
+            color: markerStrokeForSeverity(r.severity),
+            weight: 2,
+            fillColor: markerFillForSeverity(r.severity),
+            fillOpacity: 0.88,
           }}
         >
           <Popup>
-            <div className="min-w-[140px] space-y-1 text-xs text-gray-800">
-              <p className="font-semibold">
-                {INCIDENT_LABEL[r.incident_type]}
-              </p>
-              <p>
-                <span className="text-gray-500">Severity:</span> {r.severity}{" "}
-                / 5
-              </p>
-              <p className="capitalize">
-                <span className="text-gray-500">Time:</span> {r.time_slot}
-              </p>
-            </div>
+            <ReportMapPopup report={r} />
           </Popup>
         </CircleMarker>
       ))}

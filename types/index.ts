@@ -11,10 +11,13 @@ export interface SafetyReport {
   id: string;
   latitude: number;
   longitude: number;
+  /** Human-readable place name from search / geocoding */
+  location_name: string | null;
   incident_type: IncidentType;
   severity: number;
   time_slot: TimeSlot;
-  notes: string | null;
+  /** Free-text incident description */
+  description: string | null;
   created_at: string;
 }
 

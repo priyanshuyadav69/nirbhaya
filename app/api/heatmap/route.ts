@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getReports } from "@/lib/reports-service";
+import { deleteOldReports, fetchReports } from "@/lib/reports-service";
 import { filterReportsByTimeSlot } from "@/lib/mock-data";
 import { buildHeatmapClusters } from "@/lib/risk";
 import type { TimeSlot } from "@/types";
@@ -16,7 +16,8 @@ export async function GET(request: Request) {
     );
   }
 
-  const all = await getReports();
+  await deleteOldReports();
+  const all = await fetchReports();
   const filtered = filterReportsByTimeSlot(all, slot as TimeSlot | "all");
   const clusters = buildHeatmapClusters(filtered);
   return NextResponse.json({ clusters, meta: { time_slot: slot, count: filtered.length } });

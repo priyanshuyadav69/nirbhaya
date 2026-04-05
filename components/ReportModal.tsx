@@ -66,10 +66,11 @@ export function ReportModal({
         body: JSON.stringify({
           latitude,
           longitude,
+          location_name: null,
           incident_type: incident,
           severity,
           time_slot: timeSlot,
-          notes: notes.trim() || null,
+          description: notes.trim() || null,
         }),
       });
       const data = (await res.json()) as { error?: string };
