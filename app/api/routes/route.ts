@@ -1,12 +1,6 @@
 import { NextResponse } from "next/server";
-import { getReports } from "@/lib/reports-service";
-import { filterReportsByTimeSlot } from "@/lib/mock-data";
-import { buildHeatmapClusters } from "@/lib/risk";
-import {
-  buildSimulatedSafeRoute,
-  directLineString,
-  lineStringFeature,
-} from "@/lib/safe-route";
+import { fetchOsrmDrivingRoute } from "@/lib/osrm-route";
+import { lineStringFeature } from "@/lib/safe-route";
 import type { TimeSlot } from "@/types";
 
 type LngLat = [number, number];
@@ -20,23 +14,17 @@ function parseCoord(v: unknown): LngLat | null {
   return [lng, lat];
 }
 
-function lineDistanceM(coords: LngLat[]): number {
-  let distance_m = 0;
+function haversineM(a: LngLat, b: LngLat): number {
   const R = 6371000;
   const toR = (d: number) => (d * Math.PI) / 180;
-  for (let i = 0; i < coords.length - 1; i++) {
-    const a = coords[i];
-    const b = coords[i + 1];
-    const dLat = toR(b[1] - a[1]);
-    const dLon = toR(b[0] - a[0]);
-    const la1 = toR(a[1]);
-    const la2 = toR(b[1]);
-    const h =
-      Math.sin(dLat / 2) ** 2 +
-      Math.cos(la1) * Math.cos(la2) * Math.sin(dLon / 2) ** 2;
-    distance_m += 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
-  }
-  return distance_m;
+  const dLat = toR(b[1] - a[1]);
+  const dLon = toR(b[0] - a[0]);
+  const la1 = toR(a[1]);
+  const la2 = toR(b[1]);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(la1) * Math.cos(la2) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
 export async function POST(request: Request) {
@@ -54,7 +42,17 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "source and destination must be [longitude, latitude] arrays with valid ranges",
+          "source and destination must be [longitude, latitude] with valid ranges",
+      },
+      { status: 400 }
+    );
+  }
+
+  if (haversineM(source, destination) < 80) {
+    return NextResponse.json(
+      {
+        error:
+          "Source and destination are the same or too close. Pick two different places.",
       },
       { status: 400 }
     );
@@ -62,29 +60,23 @@ export async function POST(request: Request) {
 
   const slot = typeof o.time_slot === "string" ? o.time_slot : "all";
   const validSlots: (TimeSlot | "all")[] = ["all", "morning", "evening", "night"];
-  const timeSlot = validSlots.includes(slot as TimeSlot | "all")
-    ? (slot as TimeSlot | "all")
-    : "all";
+  if (!validSlots.includes(slot as TimeSlot | "all")) {
+    return NextResponse.json({ error: "Invalid time_slot" }, { status: 400 });
+  }
 
-  const all = await getReports();
-  const filtered = filterReportsByTimeSlot(all, timeSlot);
-  const clusters = buildHeatmapClusters(filtered);
+  const osrm = await fetchOsrmDrivingRoute(source, destination);
+  if ("error" in osrm) {
+    return NextResponse.json({ error: osrm.error }, { status: 422 });
+  }
 
-  const sim = buildSimulatedSafeRoute(source, destination, clusters);
-  const coords = sim.geometry.coordinates as LngLat[];
-  const distance_m = lineDistanceM(coords);
-
-  const directGeom = directLineString(source, destination);
-  const directCoords = directGeom.coordinates as LngLat[];
-  const direct_distance_m = lineDistanceM(directCoords);
+  const explanation =
+    "Route follows drivable roads (OpenStreetMap via OSRM). For walking, use this as an approximate path and stay alert.";
 
   return NextResponse.json({
-    feature: lineStringFeature(sim.geometry, { mode: "simulated_safe" }),
-    directFeature: lineStringFeature(directGeom, { mode: "direct" }),
-    distance_m: Math.round(distance_m),
-    duration_s: Math.round(distance_m / 1.3),
-    direct_distance_m: Math.round(direct_distance_m),
-    direct_duration_s: Math.round(direct_distance_m / 1.4),
-    explanation: sim.explanation,
+    feature: lineStringFeature(osrm.geometry, { mode: "osrm_driving" }),
+    distance_m: osrm.distance_m,
+    duration_s: osrm.duration_s,
+    explanation,
+    time_slot: slot,
   });
 }

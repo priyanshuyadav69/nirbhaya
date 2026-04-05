@@ -5,26 +5,25 @@ import type { TimeSlot } from "@/types";
 export type RouteApiResponse = {
   error?: string;
   feature?: Feature<LineString>;
-  directFeature?: Feature<LineString>;
   distance_m?: number;
   duration_s?: number;
-  direct_distance_m?: number;
-  direct_duration_s?: number;
   explanation?: string;
 };
 
 /**
- * POST /api/routes — safer + direct polylines for map.
+ * POST /api/routes — road geometry from OSRM (GeoJSON LineString).
  */
 export async function generateRoute(
   source: LatLng,
   destination: LatLng,
-  timeSlot: TimeSlot
+  timeSlot: TimeSlot,
+  options?: { signal?: AbortSignal }
 ): Promise<{ ok: true; data: RouteApiResponse } | { ok: false; error: string }> {
   try {
     const res = await fetch("/api/routes", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: options?.signal,
       body: JSON.stringify({
         source: [source.lng, source.lat],
         destination: [destination.lng, destination.lat],

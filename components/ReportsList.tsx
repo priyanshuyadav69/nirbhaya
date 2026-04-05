@@ -58,7 +58,7 @@ export function ReportsList({
               <span className="shrink-0 text-amber-300/90">S{r.severity}</span>
             </div>
             <div className="mt-0.5 text-[11px] text-nirbhaya-muted capitalize">
-              {r.time_slot} · {r.latitude.toFixed(3)}, {r.longitude.toFixed(3)}
+              {r.time_slot}
             </div>
           </li>
         ))}

@@ -3,6 +3,7 @@
 import { useEffect, useMemo } from "react";
 import {
   CircleMarker,
+  Marker,
   Polyline,
   Popup,
   useMap,
@@ -11,6 +12,7 @@ import {
 import L from "leaflet";
 import type { Feature, LineString } from "geojson";
 import type { HeatmapCluster, IncidentType, SafetyReport } from "@/types";
+import type { ResolvedPlace } from "@/types/places";
 import { LeafletMapView } from "@/components/LeafletMapView";
 import { ensureLeafletIcons } from "@/lib/leaflet-icons";
 
@@ -151,13 +153,16 @@ function FitBounds({
   reports,
   clusters,
   routeFeature,
-  directRouteFeature,
+  routeEndpoints,
   initialCenter,
 }: {
   reports: SafetyReport[];
   clusters: HeatmapCluster[];
   routeFeature: Feature<LineString> | null;
-  directRouteFeature: Feature<LineString> | null;
+  routeEndpoints: {
+    start: ResolvedPlace | null;
+    end: ResolvedPlace | null;
+  };
   initialCenter: { lng: number; lat: number };
 }) {
   const map = useMap();
@@ -180,6 +185,10 @@ function FitBounds({
     for (const c of clusters) {
       pushValid(c.lat, c.lng);
     }
+    if (routeEndpoints.start)
+      pushValid(routeEndpoints.start.lat, routeEndpoints.start.lng);
+    if (routeEndpoints.end)
+      pushValid(routeEndpoints.end.lat, routeEndpoints.end.lng);
     const addLine = (f: Feature<LineString> | null) => {
       if (!f?.geometry?.coordinates?.length) return;
       for (const pair of f.geometry.coordinates) {
@@ -189,7 +198,6 @@ function FitBounds({
       }
     };
     addLine(routeFeature);
-    addLine(directRouteFeature);
 
     try {
       if (latLngs.length === 0) {
@@ -226,7 +234,8 @@ function FitBounds({
     reports,
     clusters,
     routeFeature,
-    directRouteFeature,
+    routeEndpoints.start,
+    routeEndpoints.end,
     initialCenter.lat,
     initialCenter.lng,
   ]);
@@ -234,18 +243,31 @@ function FitBounds({
   return null;
 }
 
+function endpointIcon(color: string) {
+  return L.divIcon({
+    className: "nirbhaya-endpoint-marker",
+    html: `<div style="width:18px;height:18px;border-radius:50%;background:${color};border:3px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.35)"></div>`,
+    iconSize: [18, 18],
+    iconAnchor: [9, 18],
+    popupAnchor: [0, -16],
+  });
+}
+
 export function SafetyMap({
   clusters,
   reports,
   routeFeature,
-  directRouteFeature,
+  routeEndpoints = { start: null, end: null },
   onLngLatClick,
   initialCenter,
 }: {
   clusters: HeatmapCluster[];
   reports: SafetyReport[];
   routeFeature: Feature<LineString> | null;
-  directRouteFeature?: Feature<LineString> | null;
+  routeEndpoints?: {
+    start: ResolvedPlace | null;
+    end: ResolvedPlace | null;
+  };
   onLngLatClick?: (lng: number, lat: number) => void;
   initialCenter: { lng: number; lat: number };
 }) {
@@ -257,10 +279,8 @@ export function SafetyMap({
     return geoJsonLineToLatLngs(routeFeature.geometry);
   }, [routeFeature]);
 
-  const directPath = useMemo(() => {
-    if (!directRouteFeature?.geometry) return null;
-    return geoJsonLineToLatLngs(directRouteFeature.geometry);
-  }, [directRouteFeature]);
+  const startIcon = useMemo(() => endpointIcon("#22c55e"), []);
+  const endIcon = useMemo(() => endpointIcon("#ef4444"), []);
 
   return (
     <LeafletMapView center={center} zoom={12}>
@@ -270,7 +290,7 @@ export function SafetyMap({
         reports={reports}
         clusters={clusters}
         routeFeature={routeFeature}
-        directRouteFeature={directRouteFeature ?? null}
+        routeEndpoints={routeEndpoints}
         initialCenter={initialCenter}
       />
       <ReportHeatLayer reports={reports} />
@@ -302,29 +322,53 @@ export function SafetyMap({
           </Popup>
         </CircleMarker>
       ))}
-      {directPath && directPath.length >= 2 && (
-        <Polyline
-          positions={directPath}
-          pathOptions={{
-            color: "#ef4444",
-            weight: 3,
-            opacity: 0.85,
-            dashArray: "10 8",
-            lineCap: "round",
-          }}
-        />
+      {routeEndpoints.start && (
+        <Marker
+          position={[routeEndpoints.start.lat, routeEndpoints.start.lng]}
+          icon={startIcon}
+        >
+          <Popup>
+            <div className="text-xs font-medium text-gray-800">
+              Start: {routeEndpoints.start.label}
+            </div>
+          </Popup>
+        </Marker>
+      )}
+      {routeEndpoints.end && (
+        <Marker
+          position={[routeEndpoints.end.lat, routeEndpoints.end.lng]}
+          icon={endIcon}
+        >
+          <Popup>
+            <div className="text-xs font-medium text-gray-800">
+              End: {routeEndpoints.end.label}
+            </div>
+          </Popup>
+        </Marker>
       )}
       {safePath && safePath.length >= 2 && (
-        <Polyline
-          positions={safePath}
-          pathOptions={{
-            color: "#7c3aed",
-            weight: 5,
-            opacity: 0.92,
-            lineCap: "round",
-            lineJoin: "round",
-          }}
-        />
+        <>
+          <Polyline
+            positions={safePath}
+            pathOptions={{
+              color: "#22c55e",
+              weight: 9,
+              opacity: 0.28,
+              lineCap: "round",
+              lineJoin: "round",
+            }}
+          />
+          <Polyline
+            positions={safePath}
+            pathOptions={{
+              color: "#6d28d9",
+              weight: 5,
+              opacity: 0.95,
+              lineCap: "round",
+              lineJoin: "round",
+            }}
+          />
+        </>
       )}
     </LeafletMapView>
   );

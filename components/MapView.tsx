@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import React from "react";
 import type { Feature, LineString } from "geojson";
 import type { HeatmapCluster, SafetyReport } from "@/types";
+import type { ResolvedPlace } from "@/types/places";
 import { HeatmapLayer } from "@/components/HeatmapLayer";
 
 const SafetyMap = dynamic(
@@ -123,7 +124,10 @@ export type MapViewProps = {
   clusters: HeatmapCluster[];
   reports?: SafetyReport[];
   routeFeature: Feature<LineString> | null;
-  directRouteFeature?: Feature<LineString> | null;
+  routeEndpoints?: {
+    start: ResolvedPlace | null;
+    end: ResolvedPlace | null;
+  };
   onLngLatClick?: (lng: number, lat: number) => void;
   initialCenter: { lng: number; lat: number };
   staticOnly?: boolean;
@@ -134,7 +138,7 @@ export function MapView({
   clusters,
   reports = [],
   routeFeature,
-  directRouteFeature = null,
+  routeEndpoints = { start: null, end: null },
   onLngLatClick,
   initialCenter,
   staticOnly,
@@ -168,7 +172,7 @@ export function MapView({
           clusters={clusters}
           reports={reports}
           routeFeature={routeFeature}
-          directRouteFeature={directRouteFeature}
+          routeEndpoints={routeEndpoints}
           onLngLatClick={onLngLatClick}
           initialCenter={initialCenter}
         />
